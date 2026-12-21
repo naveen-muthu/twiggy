@@ -1,0 +1,14 @@
+{
+  "name": "twiggy-genie-database",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "validate": "node seeds/validate-dataset.mjs --cleaned",
+    "migrate": "node migrations/001_apply_schema.mjs",
+    "seed": "node seeds/seed.mjs"
+  },
+  "dependencies": {
+    "mysql2": "^3.27.0"
+  }
+}

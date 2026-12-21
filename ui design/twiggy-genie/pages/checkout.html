@@ -1,0 +1,12 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Checkout · Twiggy Genie</title><link rel="icon" href="../assets/images/logo.svg"><link rel="stylesheet" href="../css/style.css"><link rel="stylesheet" href="../css/checkout.css"></head>
+<body data-page="checkout"><div class="app"><aside class="side" id="side"></aside><div class="main"><header class="top" id="top"></header><main class="body" id="content">
+<a class="back" href="cart.html" data-back>← Back to cart</a>
+<div class="intro"><p class="eye">ORDERING / STEP 02 OF 02</p><h1>Order preview &amp; checkout</h1><p>Confirm where, when and how you’d like to pay.</p></div>
+<form id="checkoutForm" class="two" novalidate data-validate><div>
+<div class="pan stack"><p class="eye">01 / DELIVERY</p><div class="grid2"><label class="fld">Full name<input name="name" required minlength="2"></label><label class="fld">Phone<input name="phone" type="tel" required minlength="7"></label></div><label class="fld">Delivery address<input name="address" placeholder="Placeholder address" required minlength="5"></label><label class="fld">Delivery note (optional)<input name="note"></label></div>
+<div class="pan stack"><p class="eye">02 / PAYMENT (DEMO ONLY)</p><label class="fld">Payment method<select name="pay" required><option value="">Choose…</option><option>Pay on delivery (placeholder)</option><option>Card (demo, not processed)</option></select></label><p class="fine">No card details are collected in this prototype.</p></div>
+<div class="pan"><p class="eye">03 / COURIER TIP</p><div class="chips" id="tips" role="group" aria-label="Tip"></div></div></div>
+<aside class="pan"><p class="eye">ORDER PREVIEW</p><h3>Review your order</h3><div class="sum" id="sum"></div><button class="btn p full" id="placeBtn">Place order →</button><p class="fine">Prototype: no payment is taken.</p></aside></form>
+
+</main></div></div><script src="../js/app.js"></script></body></html>

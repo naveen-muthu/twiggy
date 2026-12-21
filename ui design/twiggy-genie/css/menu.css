@@ -1,0 +1,1 @@
+.dish{display:grid;gap:8px;margin:0}.dish h4{font-size:18px}.dish p{color:var(--t2);font-size:13px}.dish .row{flex-wrap:nowrap}.dish .tags{display:flex;gap:6px;flex-wrap:wrap}.dish .add{width:auto}

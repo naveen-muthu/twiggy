@@ -1,0 +1,2 @@
+.thumb{width:45px;height:45px;border-radius:12px;background:var(--bg);display:grid;place-items:center;font-size:10px;font-weight:700;flex:none}.rm{color:var(--t2);text-decoration:underline;font-size:12px}.rm:hover{color:var(--wh)}.price{width:70px;text-align:right;font-weight:700}.empty{color:var(--t2)}
+@media(max-width:600px){.item{flex-wrap:wrap}}

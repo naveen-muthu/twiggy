@@ -1,0 +1,16 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Signup · Twiggy Genie</title><link rel="icon" href="../assets/images/logo.svg"><link rel="stylesheet" href="../css/style.css"><link rel="stylesheet" href="../css/auth.css"></head>
+<body data-page="signup"><div class="auth"><main class="auth-form">
+<a class="logo" href="login.html"><img src="../assets/images/logo.svg" alt="" width="42" height="42"><b>Twiggy Genie</b></a>
+<form id="signupForm" class="stack" novalidate data-validate>
+<div><p class="eye">NEW MEMBER</p><h1>Create account.</h1><p class="sub">Tell Genie who’s hungry.</p></div>
+<label class="fld">Full name<input name="name" placeholder="Your name" autocomplete="name" required minlength="2"></label>
+<label class="fld">Email address<input type="email" name="email" placeholder="you@example.com" autocomplete="email" required></label>
+<label class="fld">Password<span class="pw"><input type="password" id="pw1" name="password" autocomplete="new-password" required minlength="8"><button type="button" class="link" data-toggle-pw aria-pressed="false">Show</button></span></label>
+<label class="fld">Confirm password<span class="pw"><input type="password" name="confirm" autocomplete="new-password" required data-match="#pw1"><button type="button" class="link" data-toggle-pw aria-pressed="false">Show</button></span></label>
+<label class="fld chk"><span><input type="checkbox" name="terms" required> I accept the Terms (placeholder)</span></label>
+<button class="btn p big">Create account →</button>
+<p class="sub">Already a member? <a class="link" href="login.html">Sign in</a></p>
+</form>
+
+<p class="fine">Prototype only: no account is created on a server, and passwords are never stored.</p></main><aside class="auth-art"><p class="eye">✦ THE AI DINING CONCIERGE</p><img src="../assets/images/logo.svg" alt="" width="220" height="220"><div><h2>Good food.</h2><p>Your AI Food Ordering Assistant</p></div></aside></div><script src="../js/app.js"></script></body></html>
