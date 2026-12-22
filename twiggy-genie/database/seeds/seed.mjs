@@ -101,6 +101,7 @@ async function main() {
       user: cfg.user,
       password: cfg.password,
       database: cfg.database,
+      ssl: { rejectUnauthorized: false },
     });
 
     await conn.beginTransaction();

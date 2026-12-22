@@ -52,4 +52,10 @@ export const config = {
     minTravelMinutes: Number(process.env.MIN_TRAVEL_MINUTES || 5),
     defaultPrepMinutes: Number(process.env.DEFAULT_PREP_MINUTES || 15),
   },
+  gemini: {
+    apiKey: process.env.GEMINI_API_KEY || '',
+    model: process.env.GEMINI_MODEL || 'gemini-3.1-flash-lite',
+    timeoutMs: Number(process.env.GEMINI_TIMEOUT_MS || 35000),
+    maxToolIterations: Number(process.env.AGENT_MAX_TOOL_ITERATIONS || 8),
+  },
 };

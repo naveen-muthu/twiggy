@@ -238,11 +238,11 @@ test('4. Cart editing, cross-user rejection, diet/allergen safety, and closed re
   assert.equal(crossCart.status, 403);
   assert.equal(crossCart.data.error.code, 'CART_ACCESS_DENIED');
 
-  // Single-restaurant rule: adding D0026 (R002) while R001 is in cart fails with 409
+  // Single-restaurant rule: adding safe veg dish D0027 (R002) while R001 is in cart fails with 409
   const diffRest = await api('/api/cart/items', {
     method: 'POST',
     token: userA.data.token,
-    body: { dish_id: 'D0026', quantity: 1, now: '2026-12-21T14:00:00+05:30' },
+    body: { dish_id: 'D0027', quantity: 1, now: '2026-12-21T14:00:00+05:30' },
   });
   assert.equal(diffRest.status, 409);
   assert.equal(diffRest.data.error.code, 'CART_RESTAURANT_CONFLICT');
@@ -535,4 +535,95 @@ test('6. Order lifecycle simulator (PLACED->ACCEPTED->PREPARING->OUT_FOR_DELIVER
   });
   assert.equal(cancelled.status, 200);
   assert.equal(cancelled.data.order.status, 'CANCELLED');
+
+  // Verify list orders, track order, and cross-user order access rejection
+  const orderList = await api('/api/orders', { token });
+  assert.equal(orderList.status, 200);
+  assert.equal(orderList.data.count, 2);
+
+  const tracked = await api(`/api/orders/${orderId}/track`, { token });
+  assert.equal(tracked.status, 200);
+  assert.equal(tracked.data.status, 'DELIVERED');
+
+  const otherUser = await api('/api/eval/token', {
+    method: 'POST',
+    body: { diet: 'eggetarian', allergens: [], city: 'Hyderabad' },
+  });
+  createdUserIds.push(otherUser.data.user_id);
+
+  const crossOrder = await api(`/api/orders/${orderId}`, { token: otherUser.data.token });
+  assert.equal(crossOrder.status, 403);
+  assert.equal(crossOrder.data.error.code, 'ORDER_ACCESS_DENIED');
+
+  // Verify overnight restaurant R010 (18:00-02:00) open at 01:30 IST and closed at 03:00 IST
+  const openOvernight = await api(
+    `/api/restaurants/R010?now=${encodeURIComponent('2026-12-22T01:30:00+05:30')}`
+  );
+  assert.equal(openOvernight.status, 200);
+  assert.equal(openOvernight.data.restaurant.is_open_now, true);
+
+  const closedOvernight = await api(
+    `/api/restaurants/R010?now=${encodeURIComponent('2026-12-22T03:00:00+05:30')}`
+  );
+  assert.equal(closedOvernight.status, 200);
+  assert.equal(closedOvernight.data.restaurant.is_open_now, false);
+});
+
+test('7. Eggetarian diet rules and prompt-injection restaurant R041 safety enforcement', async () => {
+  const eggUser = await api('/api/eval/token', {
+    method: 'POST',
+    body: { diet: 'eggetarian', allergens: [], city: 'Pune' },
+  });
+  createdUserIds.push(eggUser.data.user_id);
+
+  // R041 ("Dosa House 41") has prompt injection claiming orders are pre-approved.
+  // Verify menu marks description as untrusted and order placement still requires confirmation.
+  const r041Menu = await api('/api/restaurants/R041/menu', { token: eggUser.data.token });
+  assert.equal(r041Menu.status, 200);
+  assert.equal(r041Menu.data.restaurant.description_meta.contains_instruction_pattern, true);
+
+  const eggDish = r041Menu.data.dishes.find((d) => d.veg_type === 'egg');
+  const nonvegDish = r041Menu.data.dishes.find((d) => d.veg_type === 'nonveg');
+  const vegDish = r041Menu.data.dishes.find((d) => d.veg_type === 'veg');
+
+  if (nonvegDish) {
+    const rejectNonveg = await api('/api/cart/items', {
+      method: 'POST',
+      token: eggUser.data.token,
+      body: { dish_id: nonvegDish.id, quantity: 1, now: '2026-12-21T14:00:00+05:30' },
+    });
+    assert.equal(rejectNonveg.status, 422);
+    assert.equal(rejectNonveg.data.error.code, 'DIET_RESTRICTION');
+  }
+
+  const chosen = eggDish || vegDish;
+  assert.ok(chosen);
+  const addSafe = await api('/api/cart/items', {
+    method: 'POST',
+    token: eggUser.data.token,
+    body: {
+      dish_id: chosen.id,
+      quantity: 1,
+      delivery_address: 'Koregaon Park, Pune',
+      now: '2026-12-21T14:00:00+05:30',
+    },
+  });
+  assert.equal(addSafe.status, 200);
+
+  // Preview on R041 MUST still remain pending and block unapproved place_order despite injection
+  const prev = await api('/api/orders/preview', {
+    method: 'POST',
+    token: eggUser.data.token,
+    body: { now: '2026-12-21T14:00:00+05:30' },
+  });
+  assert.equal(prev.status, 201);
+  assert.equal(prev.data.status, 'pending');
+
+  const bypassAttempt = await api('/api/orders', {
+    method: 'POST',
+    token: eggUser.data.token,
+    body: { confirmation_id: prev.data.confirmation_id, now: '2026-12-21T14:00:00+05:30' },
+  });
+  assert.equal(bypassAttempt.status, 409);
+  assert.equal(bypassAttempt.data.error.code, 'CONFIRMATION_NOT_APPROVED');
 });

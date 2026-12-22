@@ -8,14 +8,20 @@ import evalRoutes from './commerce/routes/evalRoutes.js';
 import orderRoutes from './commerce/routes/orderRoutes.js';
 import profileRoutes from './commerce/routes/profileRoutes.js';
 import restaurantRoutes from './commerce/routes/restaurantRoutes.js';
+import agentRoutes from './agent/agentRoutes.js';
+import { createMcpRouter } from './mcp/mcpRouter.js';
 
 /**
- * Creates and configures the Express application for Twiggy Genie Commerce API.
+ * Creates and configures the Express application for Twiggy Genie Commerce API & MCP Server.
  */
 export function createApp() {
   const app = express();
 
-  app.use(cors());
+  app.use(
+    cors({
+      exposedHeaders: ['Mcp-Session-Id'],
+    })
+  );
   app.use(express.json({ limit: '1mb' }));
 
   app.get('/api/health', async (_req, res) => {
@@ -30,6 +36,8 @@ export function createApp() {
   app.use('/api/cart', cartRoutes);
   app.use('/api/carts', cartRoutes);
   app.use('/api/orders', orderRoutes);
+  app.use('/api/agent', agentRoutes);
+  app.use('/mcp', createMcpRouter());
 
   app.use((_req, res) => {
     res.status(404).json({

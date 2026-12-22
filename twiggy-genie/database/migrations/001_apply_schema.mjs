@@ -70,6 +70,7 @@ async function main() {
       port: cfg.port,
       user: cfg.user,
       password: cfg.password,
+      ssl: { rejectUnauthorized: false },
     });
 
     console.log(`Connected to MySQL at ${cfg.host}:${cfg.port} as ${cfg.user}.`);

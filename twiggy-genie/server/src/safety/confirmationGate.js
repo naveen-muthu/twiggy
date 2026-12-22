@@ -3,7 +3,8 @@ import { ValidationError } from '../utils/errors.js';
 
 const APPROVE_PATTERNS = [
   /^(yes|yep|yeah|yup|ok|okay|sure|confirm|confirmed|approve|approved|proceed|go ahead|place it|place order|place the order|do it|yes please|confirm order)[.!\s]*$/i,
-  /^yes,?\s+(please\s+)?(confirm|place|proceed|go ahead|order)/i,
+  /^(yes|yep|yeah|ok|okay|sure)[,!\s]+((please|i)\s+)?(confirm|approve|place|proceed|go ahead|order)/i,
+  /^i\s+(confirm|approve)(\s+(this|it|that|the))?(\s+(order|total|amount|purchase))?(\s+(over|above)\s*2000)?[.!\s]*$/i,
   /^confirm\s+(the\s+)?(order|total|over\s*2000|above\s*2000)/i,
 ];
 
