@@ -1,0 +1,135 @@
+[1mdiff --git a/.gitignore b/.gitignore[m
+[1mnew file mode 100644[m
+[1mindex 0000000..2cf7e84[m
+[1m--- /dev/null[m
+[1m+++ b/.gitignore[m
+[36m@@ -0,0 +1,25 @@[m
+[32m+[m[32m# Dependencies[m
+[32m+[m[32mnode_modules/[m
+[32m+[m
+[32m+[m[32m# Build outputs[m
+[32m+[m[32mdist/[m
+[32m+[m[32mdist-ssr/[m
+[32m+[m[32mbuild/[m
+[32m+[m
+[32m+[m[32m# Environment variables[m
+[32m+[m[32m.env[m
+[32m+[m[32m.env.*[m
+[32m+[m[32m!.env.example[m
+[32m+[m
+[32m+[m[32m# Logs and temporary files[m
+[32m+[m[32mlogs/[m
+[32m+[m[32m*.log[m
+[32m+[m[32m*.tmp[m
+[32m+[m[32m*.temp[m
+[32m+[m[32m.vite/[m
+[32m+[m[32m.cache/[m
+[32m+[m[32mcoverage/[m
+[32m+[m
+[32m+[m[32m# OS files[m
+[32m+[m[32m.DS_Store[m
+[32m+[m[32mThumbs.db[m
+[1mdiff --git a/twiggy-genie/.env.example b/twiggy-genie/.env.example[m
+[1mindex f201cc3..b622335 100644[m
+[1m--- a/twiggy-genie/.env.example[m
+[1m+++ b/twiggy-genie/.env.example[m
+[36m@@ -20,3 +20,8 @@[m [mTOKEN_TTL_HOURS=24[m
+ GEMINI_API_KEY=your_gemini_api_key_here[m
+ GEMINI_MODEL=gemini-3.1-flash-lite[m
+ GEMINI_TIMEOUT_MS=35000[m
+[32m+[m
+[32m+[m[32m# Optional Routing & Geocoding (defaults to public OSRM & Nominatim)[m
+[32m+[m[32mOSRM_BASE_URL=https://router.project-osrm.org[m
+[32m+[m[32mNOMINATIM_BASE_URL=https://nominatim.openstreetmap.org[m
+[32m+[m[32mROUTING_TIMEOUT_MS=6000[m
+[1mdiff --git a/twiggy-genie/ARCHITECTURE.md b/twiggy-genie/ARCHITECTURE.md[m
+[1mindex f0aa3d2..00a4341 100644[m
+[1m--- a/twiggy-genie/ARCHITECTURE.md[m
+[1m+++ b/twiggy-genie/ARCHITECTURE.md[m
+[36m@@ -21,7 +21,7 @@[m [mflowchart LR[m
+ ## Layers & Responsibilities[m
+ [m
+ 1. **Database (`database/`):**[m
+[31m-   - MySQL 8.0 schema (`database/schema/001_initial_schema.sql`) with 14 normalized InnoDB tables (`users`, `api_tokens`, `user_profiles`, `allergens`, `allergen_aliases`, `user_allergens`, `restaurants`, `dishes`, `dish_allergens`, `carts`, `cart_items`, `order_confirmations`, `orders`, `order_items`).[m
+[32m+[m[32m   - MySQL 8.0 schema (`database/schema/001_initial_schema.sql` + `002_delivery_tracking.sql`) with 15 normalized InnoDB tables (`users`, `api_tokens`, `user_profiles`, `allergens`, `allergen_aliases`, `user_allergens`, `restaurants`, `dishes`, `dish_allergens`, `carts`, `cart_items`, `order_confirmations`, `orders`, `order_items`, `order_delivery_locations`).[m
+    - Preserves official dataset IDs (`R001`–`R120`, `D0001`–`D3000`), `spice_level` `0..5`, duplicate dish names, and all 8 adversarial prompt-injection test descriptions.[m
+    - Enforces user ownership and single-restaurant cart integrity via composite foreign keys and `SELECT ... FOR UPDATE` transactions.[m
+ [m
+[36m@@ -41,4 +41,4 @@[m [mflowchart LR[m
+    - Supports multi-turn context, SSE streaming (`/api/agent/chat/stream`), visible tool traces, pre-turn authentic approval & topic-change invalidation (`confirmationGate.js`), and prompt-injection protection.[m
+ [m
+ 5. **Frontend (`web/`):**[m
+[31m-   - React + Vite + Tailwind CSS application (starter landing page initialized; full UI integration in upcoming phases).[m
+[32m+[m[32m   - React 19 + Vite + Tailwind CSS v4 + React Leaflet application connecting all 9 routes (`/login`, `/signup`, `/dashboard`, `/restaurants`, `/restaurants/:id`, `/cart`, `/checkout`, `/tracking`, `/profile`) with a whole-screen visual Gemini AI workspace, interactive OSRM/OpenStreetMap delivery map, health condition advisories, and `204` verified HD dish & drink photos.[m
+[1mdiff --git a/twiggy-genie/README.md b/twiggy-genie/README.md[m
+[1mindex ac09eb2..cfc812f 100644[m
+[1m--- a/twiggy-genie/README.md[m
+[1m+++ b/twiggy-genie/README.md[m
+[36m@@ -1,22 +1,35 @@[m
+ # Twiggy Genie[m
+ [m
+[31m-AI-powered food ordering application built with React + Vite + Tailwind CSS, Node.js + Express, MySQL 8.0, and a Remote Streamable HTTP Model Context Protocol (MCP) server.[m
+[32m+[m[32mAI-powered food ordering web application built with React + Vite + Tailwind CSS, Node.js + Express, MySQL 8.0, a Remote Streamable HTTP Model Context Protocol (MCP) server, and the Google Gemini AI Agent.[m
+ [m
+ ## Project Structure[m
+ [m
+[31m-- `database/` — Dataset validator, staged cleaned seed data, MySQL 8.0 schema (`001_initial_schema.sql`), migration runner, and idempotent seed script.[m
+[31m-- `server/` — Express Commerce API, centralized safety & confirmation gate, Remote MCP Server (`/mcp`), and automated unit/integration tests.[m
+[31m-- `web/` — React + Vite + Tailwind CSS frontend application.[m
+[31m-- `docs/` — Dataset audit report, database schema/import plan, and MCP server guide (`docs/MCP_SERVER.md`).[m
+[32m+[m[32m- `database/` — Dataset validator, staged cleaned seed data (`120` restaurants, `3,000` dishes, `40` intents), MySQL 8.0 schema (`001_initial_schema.sql`, `002_delivery_tracking.sql`), migration runners, and idempotent seed script.[m
+[32m+[m[32m- `server/` — Express Commerce API, centralized safety & health advisory checks, confirmation gate, OSRM delivery routing & live GPS tracking endpoints, Remote MCP Server (`/mcp`), Gemini AI Agent (`/api/agent/*`), and `27` automated unit/E2E tests.[m
+[32m+[m[32m- `web/` — Responsive React + Vite + Tailwind CSS website featuring whole-screen visual AI ordering, OpenStreetMap + Leaflet + OSRM delivery tracking map, and `204` verified HD food & drink photos across all `3,000` dishes.[m
+[32m+[m[32m- `docs/` — Dataset audit report, database schema/import plan, MCP server guide, and AI agent guide.[m
+ - `evals/` — Evaluation intents and reports directory.[m
+ [m
+[31m-## Environment Setup[m
+[32m+[m[32m---[m
+[32m+[m
+[32m+[m[32m## Environment Variables[m
+ [m
+ 1. Copy `.env.example` to `.env`:[m
+    ```powershell[m
+    Copy-Item twiggy-genie/.env.example twiggy-genie/.env[m
+    ```[m
+[31m-2. Set your local MySQL credentials (`DB_USER`, `DB_PASSWORD`) and optional `GEMINI_API_KEY` in `twiggy-genie/.env`. Never commit `.env`.[m
+[32m+[m[32m2. Configure `twiggy-genie/.env` locally (never commit `.env`):[m
+[32m+[m[32m   - `PORT` — Backend server port (default `4000`)[m
+[32m+[m[32m   - `NODE_ENV` — `development` / `production`[m
+[32m+[m[32m   - `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD` — MySQL 8.0 connection details[m
+[32m+[m[32m   - `TOKEN_TTL_HOURS` — Bearer token lifetime in hours (default `24`)[m
+[32m+[m[32m   - `GEMINI_API_KEY` — Google Gemini API key (backend-only, never exposed to browser)[m
+[32m+[m[32m   - `GEMINI_MODEL` — Gemini model ID (default `gemini-3.1-flash-lite`)[m
+[32m+[m[32m   - `GEMINI_TIMEOUT_MS` — Per-round Gemini timeout in milliseconds (default `35000`)[m
+[32m+[m[32m   - Optional OSRM/Nominatim overrides: `OSRM_BASE_URL`, `NOMINATIM_BASE_URL`, `ROUTING_TIMEOUT_MS`[m
+[32m+[m[32m   - Optional frontend override (`web/.env`): `VITE_API_BASE_URL` (leave unset in dev to use Vite's `/api` proxy to `http://127.0.0.1:4000`).[m
+[32m+[m
+[32m+[m[32m---[m
+ [m
+ ## Database Setup & Validation[m
+ [m
+[36m@@ -24,14 +37,17 @@[m [mAI-powered food ordering application built with React + Vite + Tailwind CSS, Nod[m
+ # Validate staged dataset[m
+ node twiggy-genie/database/seeds/validate-dataset.mjs --cleaned[m
+ [m
+[31m-# Create MySQL schema (14 tables) and seed 120 restaurants + 3,000 dishes[m
+[32m+[m[32m# Install MySQL driver, create 15 tables (core + delivery GPS tracking), and seed 120 restaurants + 3,000 dishes[m
+ cd twiggy-genie/database[m
+ npm install[m
+ npm run migrate[m
+[32m+[m[32mnode migrations/002_apply_delivery_tracking.mjs[m
+ npm run seed[m
+ ```[m
+ [m
+[31m-## Commerce API & Remote MCP Server[m
+[32m+[m[32m---[m
+[32m+[m
+[32m+[m[32m## Backend Setup (Commerce API + MCP Server + AI Agent)[m
+ [m
+ ```powershell[m
+ cd twiggy-genie/server[m
+[36m@@ -40,29 +56,69 @@[m [mnpm start[m
+ ```[m
+ [m
+ - **Commerce API Base:** `http://localhost:4000/api`[m
+[31m-- **AI Agent Endpoints:** `POST http://localhost:4000/api/agent/chat` and `POST http://localhost:4000/api/agent/chat/stream` (SS

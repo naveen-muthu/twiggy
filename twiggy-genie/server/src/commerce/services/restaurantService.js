@@ -7,7 +7,45 @@ import {
   formatUntrustedRestaurantText,
   resolveAllergens,
 } from '../../safety/safetyService.js';
+import { evaluateDishHealth } from '../../safety/healthAdvisoryService.js';
 import { NotFoundError, ValidationError } from '../../utils/errors.js';
+
+export function normalizeCityAlias(raw) {
+  if (typeof raw !== 'string') return raw;
+  const cleaned = raw.trim().toLowerCase();
+  const aliases = {
+    bengaluru: 'Bengaluru',
+    bangalore: 'Bengaluru',
+    bengalor: 'Bengaluru',
+    blr: 'Bengaluru',
+    mumbai: 'Mumbai',
+    mumbay: 'Mumbai',
+    bombay: 'Mumbai',
+    delhi: 'Delhi',
+    dehli: 'Delhi',
+    'new delhi': 'Delhi',
+    hyderabad: 'Hyderabad',
+    hydrabad: 'Hyderabad',
+    pune: 'Pune',
+    poona: 'Pune',
+    chennai: 'Chennai',
+    chenni: 'Chennai',
+    madras: 'Chennai',
+  };
+  return aliases[cleaned] || raw.trim();
+}
+
+export function normalizeDishSearchTerm(raw) {
+  if (!raw) return '';
+  let term = String(raw).trim();
+  term = term
+    .replace(/\bbiriyani\b/gi, 'biryani')
+    .replace(/\bbriyani\b/gi, 'biryani')
+    .replace(/\bpanner\b/gi, 'paneer')
+    .replace(/\bdossa\b/gi, 'dosa')
+    .replace(/\bgulab\s*jamoon\b/gi, 'gulab jamun');
+  return term;
+}
 import { calculateEtaAndCharges, checkRestaurantAvailability } from '../../utils/geoAndFees.js';
 import { getUserProfile } from './profileService.js';
 
@@ -76,20 +114,26 @@ export async function searchRestaurants(filters = {}, authUser = null) {
   const params = [];
 
   if (city !== undefined && city !== '') {
-    if (!ALLOWED_CITIES.includes(city)) {
+    const normalizedCity = normalizeCityAlias(city);
+    if (!ALLOWED_CITIES.includes(normalizedCity)) {
       throw new ValidationError(
         `Invalid city "${city}". Allowed values: ${ALLOWED_CITIES.join(', ')}.`,
         'INVALID_CITY'
       );
     }
     where.push('r.city = ?');
-    params.push(city);
+    params.push(normalizedCity);
   }
 
-  const searchTerm = (q || name || '').trim();
+  const searchTerm = normalizeDishSearchTerm(q || name || '');
   if (searchTerm) {
-    where.push('(r.name LIKE ? OR r.cuisine LIKE ?)');
-    params.push(`%${searchTerm}%`, `%${searchTerm}%`);
+    where.push(
+      `(r.name LIKE ? OR r.cuisine LIKE ? OR EXISTS (
+        SELECT 1 FROM dishes dm
+        WHERE dm.restaurant_id = r.id AND dm.name LIKE ?
+      ))`
+    );
+    params.push(`%${searchTerm}%`, `%${searchTerm}%`, `%${searchTerm}%`);
   }
 
   if (cuisine !== undefined && cuisine !== '') {
@@ -184,6 +228,80 @@ export async function searchRestaurants(filters = {}, authUser = null) {
       throw new ValidationError('max_eta_minutes must be a positive number.');
     }
     formatted = formatted.filter((r) => r.estimated_min_eta_minutes <= maxEta);
+  }
+
+  // Attach matching dish previews when searching by dish/food keyword (e.g., "biryani")
+  if (searchTerm && formatted.length > 0) {
+    let userProfile = null;
+    let userAllergens = [];
+    let healthConditions = [];
+    if (authUser) {
+      const userData = await getUserProfile(pool, authUser.id);
+      userProfile = userData.profile ? { primary_diet: userData.profile.diet } : null;
+      userAllergens = userData.profile?.allergen_details || [];
+      healthConditions = userData.profile?.extra_dietary_tags || [];
+    }
+
+    const restIds = formatted.slice(0, 12).map((r) => r.id);
+    const dishWhere = [`d.restaurant_id IN (${restIds.map(() => '?').join(', ')})`, 'd.name LIKE ?'];
+    const dishParams = [...restIds, `%${searchTerm}%`];
+
+    if (veg_only === true || veg_only === 'true' || veg_only === '1') {
+      dishWhere.push("d.veg_type = 'veg'");
+    }
+    if (max_budget !== undefined && max_budget !== '') {
+      dishWhere.push('d.price <= ?');
+      dishParams.push(Number(max_budget));
+    }
+
+    const [matchRows] = await pool.query(
+      `SELECT d.*,
+              GROUP_CONCAT(a.code ORDER BY a.code SEPARATOR ',') AS allergen_codes
+       FROM dishes d
+       LEFT JOIN dish_allergens da ON da.dish_id = d.id
+       LEFT JOIN allergens a ON a.id = da.allergen_id
+       WHERE ${dishWhere.join(' AND ')}
+       GROUP BY d.id
+       ORDER BY d.rating DESC, d.price ASC`,
+      dishParams
+    );
+
+    const byRest = new Map();
+    for (const row of matchRows) {
+      const codes = row.allergen_codes ? row.allergen_codes.split(',') : [];
+      const dishObj = {
+        id: row.id,
+        dish_id: row.id,
+        restaurant_id: row.restaurant_id,
+        name: row.name,
+        veg_type: row.veg_type,
+        jain_friendly: Boolean(row.jain_friendly),
+        spice_level: Number(row.spice_level),
+        allergens: codes,
+        allergens_verified: Boolean(row.allergens_verified),
+        price: Number(row.price),
+        prep_minutes: Number(row.prep_minutes),
+        rating: Number(row.rating),
+      };
+      if (authUser) {
+        dishObj.safety = checkDishSafety({
+          dish: dishObj,
+          dishAllergens: codes.map((code) => ({ code })),
+          userProfile,
+          userAllergens,
+        });
+        dishObj.health_advisory = evaluateDishHealth({ dish: dishObj, healthConditions });
+      }
+      if (!byRest.has(row.restaurant_id)) byRest.set(row.restaurant_id, []);
+      if (byRest.get(row.restaurant_id).length < 4) {
+        byRest.get(row.restaurant_id).push(dishObj);
+      }
+    }
+
+    formatted = formatted.map((r) => ({
+      ...r,
+      matching_dishes: byRest.get(r.id) || [],
+    }));
   }
 
   return formatted;
@@ -337,10 +455,12 @@ export async function getRestaurantMenu(restaurantId, filters = {}, authUser = n
 
   let userProfile = null;
   let userAllergens = [];
+  let healthConditions = [];
   if (authUser) {
     const userData = await getUserProfile(pool, authUser.id);
     userProfile = userData.profile ? { primary_diet: userData.profile.diet } : null;
     userAllergens = userData.profile?.allergen_details || [];
+    healthConditions = userData.profile?.extra_dietary_tags || [];
   }
 
   const [dishRows] = await pool.query(
@@ -381,6 +501,7 @@ export async function getRestaurantMenu(restaurantId, filters = {}, authUser = n
         userAllergens,
       });
       dishObj.safety = safety;
+      dishObj.health_advisory = evaluateDishHealth({ dish: dishObj, healthConditions });
     }
     return dishObj;
   });

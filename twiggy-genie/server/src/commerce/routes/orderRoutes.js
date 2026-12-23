@@ -1,6 +1,11 @@
 import { Router } from 'express';
 import { requireAuth } from '../middleware/auth.js';
 import {
+  getOrderLocationState,
+  getOrderRouteBundle,
+  updateDeliveryPartnerLocation,
+} from '../services/deliveryTrackingService.js';
+import {
   advanceOrderStatus,
   cancelOrder,
   confirmHighValueOrder,
@@ -96,6 +101,30 @@ router.get('/:id/track', async (req, res) => {
     timestamps: order.timestamps,
     cancel_reason: order.cancel_reason,
   });
+});
+
+router.get('/:id/location', async (req, res) => {
+  const resolveAddress = req.query.resolve === '1' || req.query.resolve === 'true';
+  const tracking = await getOrderLocationState(req.user.id, req.params.id, { resolveAddress });
+  res.status(200).json(tracking);
+});
+
+router.post('/:id/location', async (req, res) => {
+  const { lat, lng, accuracy_meters, heading_deg, speed_mps, source } = req.body || {};
+  const tracking = await updateDeliveryPartnerLocation(req.user.id, req.params.id, {
+    lat,
+    lng,
+    accuracy_meters,
+    heading_deg,
+    speed_mps,
+    source,
+  });
+  res.status(200).json(tracking);
+});
+
+router.get('/:id/route', async (req, res) => {
+  const bundle = await getOrderRouteBundle(req.user.id, req.params.id);
+  res.status(200).json(bundle);
 });
 
 router.post('/:id/cancel', async (req, res) => {

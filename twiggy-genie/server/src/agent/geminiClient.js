@@ -37,7 +37,11 @@ function mapGeminiError(err) {
   );
 }
 
-const DEFAULT_FALLBACK_MODELS = ['gemini-3.1-flash-lite', 'gemini-3.5-flash-lite', 'gemini-3.5-flash'];
+const DEFAULT_FALLBACK_MODELS = [
+  'gemini-3.1-flash-lite',
+  'gemini-3.5-flash-lite',
+  'gemini-2.5-flash-lite',
+];
 
 /**
  * Creates a Gemini client adapter using @google/genai.
@@ -65,7 +69,11 @@ export function createGeminiClient({
     return ai;
   }
 
-  async function invokeStreamOnce(client, targetModel, { contents, systemInstruction, functionDeclarations, onTextDelta }) {
+  async function invokeStreamOnce(
+    client,
+    targetModel,
+    { contents, systemInstruction, functionDeclarations, onTextDelta }
+  ) {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), timeoutMs);
     let emittedAnyOutput = false;
@@ -128,28 +136,51 @@ export function createGeminiClient({
   /**
    * Streams one Gemini model round and returns assembled model parts,
    * collected text, and any requested functionCalls while emitting text deltas.
-   * Retries transient 503 UNAVAILABLE errors using fallback models only if no
-   * output or tool calls have been emitted yet (preventing duplicate tool calls).
+   * Retries transient 503/500/429/404 model availability errors before failing.
    */
   async function streamTurn(params) {
     const client = ensureClient();
-    const candidates = sdkClient
+    const modelsToTry = sdkClient
       ? [model]
       : [model, ...DEFAULT_FALLBACK_MODELS.filter((m) => m !== model)];
 
     let lastErr;
-    for (let i = 0; i < candidates.length; i++) {
-      try {
-        return await invokeStreamOnce(client, candidates[i], params);
-      } catch (err) {
-        lastErr = err;
-        const status = Number(err?.status || err?.code);
-        const isPreYieldRetryable =
-          (status === 503 || err?.name === 'AbortError') && !err.__emittedAnyOutput;
-        if (!isPreYieldRetryable || i === candidates.length - 1) {
+    for (let i = 0; i < modelsToTry.length; i++) {
+      const targetModel = modelsToTry[i];
+      const maxAttempts = sdkClient ? 1 : 2;
+
+      for (let attempt = 0; attempt < maxAttempts; attempt++) {
+        try {
+          return await invokeStreamOnce(client, targetModel, params);
+        } catch (err) {
+          lastErr = err;
+          const status = Number(err?.status || err?.code);
+          console.error(
+            `[GeminiClient] model=${targetModel} attempt=${attempt + 1} status=${status || err?.name} msg=${String(err?.message || '').slice(0, 180)}`
+          );
+
+          if (err.__emittedAnyOutput) {
+            throw mapGeminiError(err);
+          }
+
+          const isRetryableSameModel =
+            (status === 503 || status === 500 || status === 502 || status === 429 || err?.name === 'AbortError') &&
+            attempt < maxAttempts - 1;
+          if (isRetryableSameModel) {
+            await new Promise((r) => setTimeout(r, 600 * (attempt + 1)));
+            continue;
+          }
+
+          const canTryNextModel =
+            (status === 404 || status === 503 || status === 500 || status === 429 || err?.name === 'AbortError') &&
+            i < modelsToTry.length - 1;
+          if (canTryNextModel) {
+            await new Promise((r) => setTimeout(r, 350));
+            break;
+          }
+
           throw mapGeminiError(err);
         }
-        await new Promise((r) => setTimeout(r, 400));
       }
     }
 

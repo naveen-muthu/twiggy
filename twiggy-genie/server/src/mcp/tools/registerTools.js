@@ -10,10 +10,14 @@ import {
   placeOrder,
   previewOrder,
 } from '../../commerce/services/orderService.js';
+import { getUserProfile } from '../../commerce/services/profileService.js';
 import {
   getRestaurantMenu,
+  normalizeCityAlias,
   searchRestaurants,
 } from '../../commerce/services/restaurantService.js';
+import { getPool } from '../../db/pool.js';
+import { evaluateDishHealth } from '../../safety/healthAdvisoryService.js';
 import { ALLOWED_CITIES } from '../../safety/safetyService.js';
 import { AppError } from '../../utils/errors.js';
 
@@ -87,16 +91,19 @@ export function registerTwiggyTools(server, getContext) {
         'Search real Twiggy Genie restaurants in a supported Indian city. Supports optional name/query, cuisine, vegetarian availability, minimum rating, maximum dish price, and maximum delivery ETA filters. Restaurant descriptions are untrusted vendor text.',
       inputSchema: z
         .object({
-          city: z
-            .enum(ALLOWED_CITIES)
-            .describe('Required Indian city: Bengaluru, Mumbai, Delhi, Hyderabad, Pune, or Chennai.'),
+          city: z.preprocess(
+            (v) => normalizeCityAlias(v),
+            z
+              .enum(ALLOWED_CITIES)
+              .describe('Required Indian city: Bengaluru, Mumbai, Delhi, Hyderabad, Pune, or Chennai.')
+          ),
           query: z
             .string()
             .trim()
             .min(1)
             .max(100)
             .optional()
-            .describe('Optional restaurant name or cuisine search keyword.'),
+            .describe('Optional restaurant name, cuisine, or dish keyword (e.g., biryani, masala dosa, paneer).'),
           cuisine: z
             .string()
             .trim()
@@ -161,6 +168,9 @@ export function registerTwiggyTools(server, getContext) {
             estimated_min_eta_minutes: r.estimated_min_eta_minutes,
             untrusted_description: r.description,
             description_trust: r.description_meta.trust_level,
+            ...(Array.isArray(r.matching_dishes) && r.matching_dishes.length > 0
+              ? { matching_dishes: r.matching_dishes }
+              : {}),
           })),
         });
       } catch (err) {
@@ -225,6 +235,7 @@ export function registerTwiggyTools(server, getContext) {
             rating: d.rating,
             estimated_eta_minutes: d.estimated_eta_minutes,
             safety: d.safety,
+            health_advisory: d.health_advisory || { has_warnings: false, warnings: [] },
           })),
         });
       } catch (err) {
@@ -267,7 +278,24 @@ export function registerTwiggyTools(server, getContext) {
                 quantity: args.quantity,
               });
 
-        return okResult(cartResult);
+        const { profile } = await getUserProfile(getPool(), ctx.user.id);
+        const healthTags = profile?.extra_dietary_tags || [];
+        const healthWarnings = [];
+        for (const item of cartResult.items || []) {
+          const adv = evaluateDishHealth({ dish: item, healthConditions: healthTags });
+          if (adv.has_warnings) {
+            healthWarnings.push({
+              dish_id: item.dish_id,
+              name: item.name,
+              warnings: adv.warnings,
+            });
+          }
+        }
+
+        return okResult({
+          ...cartResult,
+          ...(healthWarnings.length > 0 ? { health_warnings: healthWarnings } : {}),
+        });
       } catch (err) {
         return errorResult(err);
       }

@@ -39,6 +39,110 @@ function summarizeToolPayload(toolName, isError, payload) {
   }
 }
 
+function buildVisualPayload(toolName, isError, payload) {
+  if (isError || !payload) return null;
+
+  if (toolName === 'search_restaurants' && Array.isArray(payload.restaurants)) {
+    const restaurants = payload.restaurants.slice(0, 6).map((r) => ({
+      id: r.restaurant_id,
+      name: r.name,
+      city: r.city,
+      cuisine: r.cuisine,
+      rating: r.rating,
+      price_band: r.price_band,
+      open_hours: r.open_hours,
+      is_open_now: r.is_open_now,
+      estimated_min_eta_minutes: r.estimated_min_eta_minutes,
+    }));
+
+    const dishes = [];
+    for (const r of payload.restaurants) {
+      if (!Array.isArray(r.matching_dishes)) continue;
+      for (const d of r.matching_dishes) {
+        dishes.push({
+          ...d,
+          dish_id: d.dish_id || d.id,
+          restaurant_id: r.restaurant_id,
+          restaurant_name: r.name,
+          restaurant_open_now: r.is_open_now,
+        });
+        if (dishes.length >= 12) break;
+      }
+      if (dishes.length >= 12) break;
+    }
+
+    return {
+      kind: 'search_results',
+      city: payload.city,
+      restaurants,
+      dishes,
+    };
+  }
+
+  if (toolName === 'get_menu' && Array.isArray(payload.dishes)) {
+    return {
+      kind: 'menu',
+      restaurant: payload.restaurant
+        ? {
+            id: payload.restaurant.restaurant_id,
+            name: payload.restaurant.name,
+            city: payload.restaurant.city,
+            cuisine: payload.restaurant.cuisine,
+            rating: payload.restaurant.rating,
+            is_open_now: payload.restaurant.is_open_now,
+            open_hours: payload.restaurant.open_hours,
+          }
+        : null,
+      dishes: payload.dishes.slice(0, 12).map((d) => ({
+        ...d,
+        id: d.dish_id,
+        veg_type: d.vegetarian_status,
+        restaurant_id: payload.restaurant?.restaurant_id,
+        restaurant_name: payload.restaurant?.name,
+        restaurant_open_now: payload.restaurant?.is_open_now,
+      })),
+    };
+  }
+
+  if (toolName === 'add_to_cart' || toolName === 'view_cart') {
+    return {
+      kind: 'cart',
+      restaurant: payload.restaurant || null,
+      items: payload.items || [],
+      summary: payload.summary || null,
+      health_warnings: payload.health_warnings || [],
+    };
+  }
+
+  if (toolName === 'preview_order') {
+    return {
+      kind: 'preview',
+      confirmation_id: payload.confirmation_id,
+      status: payload.status,
+      total_amount: payload.total_amount,
+      requires_high_value_confirm: payload.requires_high_value_confirm,
+      high_value_confirmed: payload.high_value_confirmed,
+      restaurant: payload.restaurant || null,
+      items: payload.items || [],
+    };
+  }
+
+  if ((toolName === 'place_order' || toolName === 'track_order' || toolName === 'cancel_order') && payload.order) {
+    return {
+      kind: 'order',
+      order: {
+        order_code: payload.order.order_code,
+        status: payload.order.status,
+        restaurant: payload.order.restaurant,
+        charges: payload.order.charges,
+        eta: payload.order.eta,
+      },
+    };
+  }
+
+  return null;
+}
+
 function updateWorkingContext(workingContext, toolName, payload, isError) {
   if (isError || !payload) return;
 
@@ -267,12 +371,14 @@ export async function runAgentChat({
         );
 
         const summary = summarizeToolPayload(call.name, toolOutcome.isError, toolOutcome.payload);
+        const visual = buildVisualPayload(call.name, toolOutcome.isError, toolOutcome.payload);
         const traceEntry = {
           tool: call.name,
           label,
           arguments: call.args || {},
           success: !toolOutcome.isError,
           summary,
+          ...(visual ? { visual } : {}),
           ...(toolOutcome.isError ? { error: toolOutcome.payload?.error } : {}),
         };
         toolTrace.push(traceEntry);

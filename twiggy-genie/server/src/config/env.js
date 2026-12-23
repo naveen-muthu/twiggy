@@ -58,4 +58,9 @@ export const config = {
     timeoutMs: Number(process.env.GEMINI_TIMEOUT_MS || 35000),
     maxToolIterations: Number(process.env.AGENT_MAX_TOOL_ITERATIONS || 8),
   },
+  routing: {
+    osrmBaseUrl: process.env.OSRM_BASE_URL || 'https://router.project-osrm.org',
+    nominatimBaseUrl: process.env.NOMINATIM_BASE_URL || 'https://nominatim.openstreetmap.org',
+    timeoutMs: Number(process.env.ROUTING_TIMEOUT_MS || 6000),
+  },
 };

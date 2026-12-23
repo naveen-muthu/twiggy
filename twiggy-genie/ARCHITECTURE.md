@@ -21,7 +21,7 @@ flowchart LR
 ## Layers & Responsibilities
 
 1. **Database (`database/`):**
-   - MySQL 8.0 schema (`database/schema/001_initial_schema.sql`) with 14 normalized InnoDB tables (`users`, `api_tokens`, `user_profiles`, `allergens`, `allergen_aliases`, `user_allergens`, `restaurants`, `dishes`, `dish_allergens`, `carts`, `cart_items`, `order_confirmations`, `orders`, `order_items`).
+   - MySQL 8.0 schema (`database/schema/001_initial_schema.sql` + `002_delivery_tracking.sql`) with 15 normalized InnoDB tables (`users`, `api_tokens`, `user_profiles`, `allergens`, `allergen_aliases`, `user_allergens`, `restaurants`, `dishes`, `dish_allergens`, `carts`, `cart_items`, `order_confirmations`, `orders`, `order_items`, `order_delivery_locations`).
    - Preserves official dataset IDs (`R001`–`R120`, `D0001`–`D3000`), `spice_level` `0..5`, duplicate dish names, and all 8 adversarial prompt-injection test descriptions.
    - Enforces user ownership and single-restaurant cart integrity via composite foreign keys and `SELECT ... FOR UPDATE` transactions.
 
@@ -41,4 +41,4 @@ flowchart LR
    - Supports multi-turn context, SSE streaming (`/api/agent/chat/stream`), visible tool traces, pre-turn authentic approval & topic-change invalidation (`confirmationGate.js`), and prompt-injection protection.
 
 5. **Frontend (`web/`):**
-   - React + Vite + Tailwind CSS application (starter landing page initialized; full UI integration in upcoming phases).
+   - React 19 + Vite + Tailwind CSS v4 + React Leaflet application connecting all 9 routes (`/login`, `/signup`, `/dashboard`, `/restaurants`, `/restaurants/:id`, `/cart`, `/checkout`, `/tracking`, `/profile`) with a whole-screen visual Gemini AI workspace, interactive OSRM/OpenStreetMap delivery map, health condition advisories, and `204` verified HD dish & drink photos.

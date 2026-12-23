@@ -606,7 +606,8 @@ export async function placeOrder(
 async function loadOrderDetails(connOrPool, userId, orderIdOrCode) {
   const isNumericId = /^\d+$/.test(String(orderIdOrCode));
   const [rows] = await connOrPool.query(
-    `SELECT o.*, r.name AS restaurant_name, r.city AS restaurant_city, r.cuisine AS restaurant_cuisine
+    `SELECT o.*, r.name AS restaurant_name, r.city AS restaurant_city, r.cuisine AS restaurant_cuisine,
+            r.lat AS restaurant_lat, r.lng AS restaurant_lng
      FROM orders o
      JOIN restaurants r ON r.id = o.restaurant_id
      WHERE ${isNumericId ? 'o.id = ?' : 'o.order_code = ?'}
@@ -644,6 +645,8 @@ async function loadOrderDetails(connOrPool, userId, orderIdOrCode) {
       name: order.restaurant_name,
       city: order.restaurant_city,
       cuisine: order.restaurant_cuisine,
+      lat: order.restaurant_lat !== null ? Number(order.restaurant_lat) : null,
+      lng: order.restaurant_lng !== null ? Number(order.restaurant_lng) : null,
     },
     delivery: {
       name: order.delivery_name,
